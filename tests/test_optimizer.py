@@ -6276,3 +6276,32 @@ SELECT :with_,WITH :expressions,CTE :this,UNION :this,SELECT :expressions,1,:exp
         schema_ext = {"t": {"_col": "INT"}}
         query = optimizer.qualify.qualify(parse_one(sql), schema=schema_ext)
         optimizer.annotate_types.annotate_types(query, schema=schema_ext)
+
+    def test_from_first_join_preservation(self):
+        schema = {
+            "orders": {"id": "INT", "customer_id": "INT"},
+            "customers": {"id": "INT", "name": "TEXT"},
+        }
+        for sql, expected in (
+            (
+                "FROM orders AS o JOIN customers AS c ON o.customer_id = c.id SELECT o.id",
+                'SELECT "o"."id" AS "id" FROM "orders" AS "o" JOIN "customers" AS "c" ON "c"."id" = "o"."customer_id"',
+            ),
+            (
+                "FROM orders AS o LEFT JOIN customers AS c ON o.customer_id = c.id SELECT o.id",
+                'SELECT "o"."id" AS "id" FROM "orders" AS "o" LEFT JOIN "customers" AS "c" ON "c"."id" = "o"."customer_id"',
+            ),
+            (
+                "FROM orders AS o, customers AS c SELECT o.id, c.name",
+                'SELECT "o"."id" AS "id", "c"."name" AS "name" FROM "orders" AS "o" CROSS JOIN "customers" AS "c"',
+            ),
+            (
+                "FROM orders AS o JOIN customers AS c ON o.customer_id = c.id",
+                'SELECT "o"."id" AS "id", "o"."customer_id" AS "customer_id", "c"."id" AS "id", "c"."name" AS "name" FROM "orders" AS "o" JOIN "customers" AS "c" ON "c"."id" = "o"."customer_id"',
+            ),
+        ):
+            with self.subTest(sql=sql):
+                self.assertEqual(
+                    optimizer.optimize(sql, schema=schema, dialect="duckdb").sql("duckdb"),
+                    expected,
+                )

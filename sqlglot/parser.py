@@ -4406,11 +4406,12 @@ class Parser:
             return this
 
         # duckdb supports leading with FROM x
-        from_ = (
+        leading_from = (
             self._parse_from(joins=True, consume_pipe=True)
             if self._match(TokenType.FROM, advance=False)
             else None
         )
+        from_ = leading_from
         laterals = list(iter(self._parse_lateral, None)) if from_ else None
 
         # Hive supports multi-table inserts: FROM x INSERT ... SELECT ... [INSERT ... SELECT ...]
@@ -4541,8 +4542,13 @@ class Parser:
         else:
             this = None
 
-        if laterals and isinstance(this, exp.Select):
-            this.set("laterals", [*laterals, *(this.args.get("laterals") or [])])
+        if isinstance(this, exp.Select):
+            if leading_from and leading_from.this:
+                leading_joins = leading_from.this.args.pop("joins", None)
+                if leading_joins:
+                    this.set("joins", [*leading_joins, *(this.args.get("joins") or [])])
+            if laterals:
+                this.set("laterals", [*laterals, *(this.args.get("laterals") or [])])
 
         return self._parse_set_operations(this) if parse_set_operation else this
 

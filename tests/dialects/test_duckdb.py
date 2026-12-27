@@ -4407,3 +4407,16 @@ class TestDuckDB(Validator):
 
                 with self.assertRaisesRegex(UnsupportedError, "unknown argument types"):
                     expression.sql("duckdb", unsupported_level=ErrorLevel.RAISE)
+
+    def test_from_first_joins_attached_to_select(self):
+        for sql in (
+            "FROM orders AS o JOIN customers AS c ON o.customer_id = c.id SELECT o.id",
+            "FROM orders AS o LEFT JOIN customers AS c ON o.customer_id = c.id SELECT o.id",
+            "FROM orders AS o, customers AS c SELECT o.id, c.name",
+            "FROM orders AS o JOIN customers AS c ON o.customer_id = c.id",
+        ):
+            with self.subTest(sql=sql):
+                ast = parse_one(sql, read="duckdb")
+                self.assertIsInstance(ast, exp.Select)
+                self.assertEqual(len(ast.args.get("joins") or []), 1)
+                self.assertIsNone(ast.args["from_"].this.args.get("joins"))
